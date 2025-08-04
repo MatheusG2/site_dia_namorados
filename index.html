@@ -748,22 +748,22 @@
 
         <section class="photo-gallery">
             <div class="photo-frame">
-                <img src="img/1.jpeg" alt="Nossa primeira foto juntos" onerror="this.style.display='none'; this.parentNode.innerHTML='📸<br><small>Foto 1</small>';">
+                <img src="img/1.jpeg" alt="Nossa primeira foto juntos" onerror="handleImageError(this, '📸', 'Foto 1');">
             </div>
             <div class="photo-frame">
-                <img src="img/2.jpeg" alt="Momento especial" onerror="this.style.display='none'; this.parentNode.innerHTML='💕<br><small>Foto 2</small>';">
+                <img src="img/2.jpeg" alt="Momento especial" onerror="handleImageError(this, '💕', 'Foto 2');">
             </div>
             <div class="photo-frame">
-                <img src="img/3.jpeg" alt="Lembrança querida" onerror="this.style.display='none'; this.parentNode.innerHTML='🌹<br><small>Foto 3</small>';">
+                <img src="img/3.jpeg" alt="Lembrança querida" onerror="handleImageError(this, '🌹', 'Foto 3');">
             </div>
             <div class="photo-frame">
-                <img src="img/4.jpeg" alt="Nosso amor" onerror="this.style.display='none'; this.parentNode.innerHTML='✨<br><small>Foto 4</small>';">
+                <img src="img/4.jpeg" alt="Nosso amor" onerror="handleImageError(this, '✨', 'Foto 4');">
             </div>
             <div class="photo-frame">
-                <img src="img/5.jpeg" alt="Momento único" onerror="this.style.display='none'; this.parentNode.innerHTML='💖<br><small>Foto 5</small>';">
+                <img src="img/5.jpeg" alt="Momento único" onerror="handleImageError(this, '💖', 'Foto 5');">
             </div>
             <div class="photo-frame">
-                <img src="img/6.jpeg" alt="Para sempre" onerror="this.style.display='none'; this.parentNode.innerHTML='🥰<br><small>Foto 6</small>';">
+                <img src="img/6.jpeg" alt="Para sempre" onerror="handleImageError(this, '🥰', 'Foto 6');">
             </div>
         </section>
 
@@ -775,22 +775,59 @@
     </div>
 
     <script>
+        // Secure image error handler to prevent XSS
+        function handleImageError(img, emoji, text) {
+            img.style.display = 'none';
+            const parent = img.parentNode;
+            
+            // Create elements safely using DOM methods instead of innerHTML
+            const emojiEl = document.createElement('span');
+            emojiEl.textContent = emoji;
+            emojiEl.style.fontSize = '2rem';
+            
+            const br = document.createElement('br');
+            
+            const textEl = document.createElement('small');
+            textEl.textContent = text;
+            textEl.style.fontSize = '0.7rem';
+            textEl.style.color = 'var(--silver)';
+            textEl.style.marginTop = '8px';
+            textEl.style.opacity = '0.8';
+            
+            // Clear and append safely
+            parent.innerHTML = '';
+            parent.appendChild(emojiEl);
+            parent.appendChild(br);
+            parent.appendChild(textEl);
+            
+            // Add fallback styling
+            parent.setAttribute('data-fallback', 'true');
+        }
+
         // Cursor personalizado
         let cursor = document.querySelector('.custom-cursor');
+        let trailCount = 0;
+        const MAX_TRAILS = 10; // Limit concurrent trails
         
         document.addEventListener('mousemove', (e) => {
             cursor.style.left = e.clientX - 10 + 'px';
             cursor.style.top = e.clientY - 10 + 'px';
             
-            // Criar trilha do cursor
-            if (Math.random() > 0.8) {
+            // Criar trilha do cursor com limite de memória
+            if (Math.random() > 0.8 && trailCount < MAX_TRAILS) {
                 let trail = document.createElement('div');
                 trail.className = 'cursor-trail';
                 trail.style.left = e.clientX - 3 + 'px';
                 trail.style.top = e.clientY - 3 + 'px';
                 document.body.appendChild(trail);
                 
-                setTimeout(() => trail.remove(), 1000);
+                trailCount++;
+                setTimeout(() => {
+                    if (trail.parentNode) {
+                        trail.remove();
+                    }
+                    trailCount = Math.max(0, trailCount - 1);
+                }, 1000);
             }
         });
 
@@ -1037,20 +1074,39 @@
             setTimeout(() => ripple.remove(), 800);
         });
 
-        // Efeito parallax 3D no mouse
-        document.addEventListener('mousemove', (e) => {
-            const cards = document.querySelectorAll('.love-card, .photo-frame');
+        // Efeito parallax 3D no mouse (otimizado)
+        let parallaxCards = null;
+        let isThrottled = false;
+        
+        function updateParallax(e) {
+            if (isThrottled) return;
+            isThrottled = true;
+            
+            // Cache DOM queries
+            if (!parallaxCards) {
+                parallaxCards = document.querySelectorAll('.love-card, .photo-frame');
+            }
+            
             const mouseX = e.clientX / window.innerWidth;
             const mouseY = e.clientY / window.innerHeight;
             
-            cards.forEach((card, index) => {
-                const speed = (index + 1) * 0.02;
-                const x = (mouseX - 0.5) * 15 * speed;
-                const y = (mouseY - 0.5) * 15 * speed;
+            // Use requestAnimationFrame for smooth performance
+            requestAnimationFrame(() => {
+                parallaxCards.forEach((card, index) => {
+                    const speed = (index + 1) * 0.02;
+                    const x = (mouseX - 0.5) * 15 * speed;
+                    const y = (mouseY - 0.5) * 15 * speed;
+                    
+                    // Direct transform assignment instead of concatenation
+                    card.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+                });
                 
-                card.style.transform += ` translate3d(${x}px, ${y}px, 0)`;
+                // Throttle to 60fps
+                setTimeout(() => { isThrottled = false; }, 16);
             });
-        });
+        }
+        
+        document.addEventListener('mousemove', updateParallax);
 
         // Efeito de scroll suave
         window.addEventListener('scroll', () => {
